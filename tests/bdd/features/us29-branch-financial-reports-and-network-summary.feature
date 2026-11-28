@@ -23,3 +23,18 @@ Feature: Branch Financial Reports, Multi-Branch Comparison, and Network Summary
     When the client sends a "GET" request to "/api/v1/analytics/network/summary"
     Then the response status code should be 403
     And the JSON response should contain an error detail indicating SUPERADMIN role is required
+
+  @US29 @negative @date-validation
+  # User Story: US29 - Reject invalid date ranges with HTTP 400 Bad Request
+  Scenario: Querying branch financial report with startDate after endDate returns HTTP 400 Bad Request
+    Given an authenticated user with role "WORKSHOP_ADMIN" in tenant "tenant-lima-01"
+    When the client sends a "GET" request to "/api/v1/analytics/branches/branch-uuid-01/financial?startDate=2026-12-01&endDate=2026-11-01"
+    Then the response status code should be 400
+
+  @US29 @happy-path @me-summaries
+  # User Story: US29 - Live ACL customer and employee personal summaries
+  Scenario: Authenticated customer retrieves live ACL summary via /me/customer-summary
+    Given an authenticated user with role "CUSTOMER" in tenant "tenant-lima-01"
+    When the client sends a "GET" request to "/api/v1/analytics/me/customer-summary"
+    Then the response status code should be 200
+    And the JSON response should include live counters for vehicles, appointments, work orders, and quotes
