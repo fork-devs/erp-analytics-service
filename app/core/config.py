@@ -24,6 +24,11 @@ class Settings(BaseSettings):
 
     # Kafka consumer configuration
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:9092"
+    KAFKA_SECURITY_PROTOCOL: str = "PLAINTEXT"
+    KAFKA_SASL_MECHANISM: str = "SCRAM-SHA-256"
+    KAFKA_SASL_USERNAME: str = ""
+    KAFKA_SASL_PASSWORD: str = ""
+    KAFKA_CA_CERT_PEM: str = ""
     KAFKA_GROUP_ID: str = "erp-analytics-group"
     KAFKA_AUTO_OFFSET_RESET: str = "earliest"
     KAFKA_TOPIC_INVOICES: str = "billing.invoices"
@@ -61,6 +66,26 @@ class Settings(BaseSettings):
             self.KAFKA_TOPIC_IOT_ALERTS,
             self.KAFKA_TOPIC_APPOINTMENTS,
         ]
+
+    def kafka_client_kwargs(self) -> dict:
+        """Build TLS/SASL keyword arguments for aiokafka when SSL or SASL_SSL is enabled."""
+        proto = self.KAFKA_SECURITY_PROTOCOL.strip().upper()
+        if proto not in {"SSL", "SASL_SSL"}:
+            return {}
+        import ssl
+
+        ca_pem = self.KAFKA_CA_CERT_PEM.replace("\\n", "\n").strip()
+        ssl_ctx = ssl.create_default_context(cadata=ca_pem) if ca_pem else ssl.create_default_context()
+        kwargs: dict = {"security_protocol": proto, "ssl_context": ssl_ctx}
+        if proto == "SASL_SSL" and self.KAFKA_SASL_USERNAME:
+            kwargs.update(
+                {
+                    "sasl_mechanism": self.KAFKA_SASL_MECHANISM.strip().upper(),
+                    "sasl_plain_username": self.KAFKA_SASL_USERNAME,
+                    "sasl_plain_password": self.KAFKA_SASL_PASSWORD,
+                }
+            )
+        return kwargs
 
 
 @lru_cache()

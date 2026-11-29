@@ -294,6 +294,7 @@ class KafkaConsumerWorker:
                 group_id=self._settings.KAFKA_GROUP_ID,
                 auto_offset_reset=self._settings.KAFKA_AUTO_OFFSET_RESET,
                 enable_auto_commit=True,
+                **self._settings.kafka_client_kwargs(),
             )
 
         await self._consumer.start()
