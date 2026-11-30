@@ -203,9 +203,11 @@ def get_my_employee_summary(
         "employeeId": user_ctx.user_id,
         "branchIds": acl["branchIds"],
         "assignedWorkOrdersCount": len(acl["assignedWorkOrders"]) if acl["assignedWorkOrders"] else summary.active_work_orders,
-        "pendingTasksCount": 0,
-        "completedTasksCount": summary.completed_work_orders,
+        "pendingTasksCount": acl["pendingTasksCount"],
+        "doingTasksCount": acl["doingTasksCount"],
+        "completedTasksCount": acl["completedTasksCount"] if acl["assignedTasks"] else summary.completed_work_orders,
         "activeDtcAlertsCount": summary.total_alerts,
         "assignedWorkOrders": acl["assignedWorkOrders"],
+        "assignedTasks": acl["assignedTasks"],
     }
 
