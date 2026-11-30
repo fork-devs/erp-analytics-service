@@ -44,6 +44,7 @@ def verify_access_token_claims(token: str) -> dict[str, Any]:
             "require": ["exp", "sub", "tenant_id"],
             "verify_signature": True,
             "verify_exp": True,
+            "verify_aud": False,
         }
         decode_kwargs: dict[str, Any] = {
             "algorithms": ["RS256"],
