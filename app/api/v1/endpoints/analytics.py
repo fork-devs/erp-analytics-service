@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import List, Optional
 from uuid import UUID
@@ -149,10 +150,27 @@ def get_network_summary(
     return service.get_network_summary(tenant_id=tenant_id)
 
 
+_logger = logging.getLogger(__name__)
+
 STAFF_ANALYTICS_ROLES = {
     "ADMIN", "SUPERADMIN", "OWNER", "WORKSHOP_ADMIN", "ADMIN_TALLER",
     "BRANCH_MANAGER", "SERVICE_ADVISOR", "ASESOR", "ASSISTANT", "TECHNICIAN", "MECANICO", "EMPLOYEE",
 }
+
+
+def _safe_get_summary(service: AnalyticsService, tenant_id: str) -> SummaryResponse:
+    """Return ClickHouse summary KPIs or a zeroed fallback when ClickHouse is unreachable."""
+    try:
+        return service.get_summary(tenant_id=tenant_id)
+    except Exception as exc:
+        _logger.warning("ClickHouse summary unavailable for tenant %s: %s", tenant_id, exc)
+        return SummaryResponse(
+            tenant_id=UUID(str(tenant_id)),
+            total_revenue=0.0,
+            active_work_orders=0,
+            completed_work_orders=0,
+            total_alerts=0,
+        )
 
 
 @router.get(
@@ -166,7 +184,7 @@ def get_my_customer_summary(
     service: AnalyticsService = Depends(get_analytics_service),
 ) -> dict:
     """Returns self-service dashboard summary scoped to the authenticated customer."""
-    summary = service.get_summary(tenant_id=user_ctx.tenant_id)
+    summary = _safe_get_summary(service, user_ctx.tenant_id)
     acl = AnalyticsAclClient().fetch_customer_dashboard(authorization, UUID(user_ctx.user_id))
     return {
         "customerId": user_ctx.user_id,
@@ -197,7 +215,7 @@ def get_my_employee_summary(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Customer role cannot access employee work queue summary",
         )
-    summary = service.get_summary(tenant_id=user_ctx.tenant_id)
+    summary = _safe_get_summary(service, user_ctx.tenant_id)
     acl = AnalyticsAclClient().fetch_employee_dashboard(authorization, user_ctx.tenant_id, UUID(user_ctx.user_id))
     return {
         "employeeId": user_ctx.user_id,
