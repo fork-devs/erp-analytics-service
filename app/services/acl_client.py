@@ -1,3 +1,4 @@
+import concurrent.futures
 import json
 import os
 import urllib.request
@@ -5,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 
-def _fetch_json(url: str, headers: Optional[Dict[str, str]] = None, timeout: float = 1.5) -> Any:
+def _fetch_json(url: str, headers: Optional[Dict[str, str]] = None, timeout: float = 5.0) -> Any:
     req = urllib.request.Request(url, headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -49,14 +50,61 @@ class AnalyticsAclClient:
         branches = _fetch_json(
             f"{self._tenant_url}/api/v1/branches?workshopId={tenant_id}", headers=headers
         ) or []
-        assigned = [
+        emp_id_str = str(employee_id)
+        active_orders = [
             w for w in work_orders
-            if isinstance(w, dict) and str(w.get("mechanicId", "")) == str(employee_id)
+            if isinstance(w, dict) and str(w.get("status", "")).upper() not in {"CANCELLED", "CANCELED", "REJECTED"}
         ] if isinstance(work_orders, list) else []
+
+        def _fetch_tasks(order: Dict[str, Any]) -> List[Dict[str, Any]]:
+            order_id = order.get("orderId")
+            if not order_id:
+                return []
+            tasks = _fetch_json(f"{self._work_order_url}/api/v1/work-orders/{order_id}/tasks", headers=headers)
+            return tasks if isinstance(tasks, list) else []
+
+        tasks_by_index: List[List[Dict[str, Any]]] = []
+        if active_orders:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+                tasks_by_index = list(executor.map(_fetch_tasks, active_orders))
+
+        assigned_orders: List[Dict[str, Any]] = []
+        assigned_tasks: List[Dict[str, Any]] = []
+        pending_count = 0
+        doing_count = 0
+        completed_count = 0
+
+        for order, tasks in zip(active_orders, tasks_by_index):
+            emp_tasks = [
+                t for t in tasks
+                if isinstance(t, dict) and str(t.get("assignedMechanicId", "")) == emp_id_str
+            ]
+            is_header_mechanic = str(order.get("mechanicId", "")) == emp_id_str
+            if is_header_mechanic or emp_tasks:
+                enriched_order = dict(order)
+                enriched_order["assignedTasks"] = emp_tasks
+                assigned_orders.append(enriched_order)
+                for t in emp_tasks:
+                    st = str(t.get("status", "")).upper()
+                    if st == "PENDING":
+                        pending_count += 1
+                    elif st == "DOING":
+                        doing_count += 1
+                    elif st == "COMPLETED":
+                        completed_count += 1
+                    task_summary = dict(t)
+                    task_summary["workOrderNumber"] = order.get("number")
+                    task_summary["workOrderTitle"] = order.get("title")
+                    assigned_tasks.append(task_summary)
+
         branch_ids = [
             b.get("id") for b in branches if isinstance(b, dict) and b.get("id")
         ] if isinstance(branches, list) else []
         return {
             "branchIds": branch_ids,
-            "assignedWorkOrders": assigned,
+            "assignedWorkOrders": assigned_orders,
+            "assignedTasks": assigned_tasks,
+            "pendingTasksCount": pending_count,
+            "doingTasksCount": doing_count,
+            "completedTasksCount": completed_count,
         }
