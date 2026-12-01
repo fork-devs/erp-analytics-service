@@ -25,20 +25,52 @@ class AnalyticsAclClient:
         self._fleet_url = os.getenv("FLEET_SERVICE_URL", "http://erp-fleet-service:8083")
         self._billing_url = os.getenv("BILLING_SERVICE_URL", "http://erp-billing-service:8087")
         self._tenant_url = os.getenv("TENANT_SERVICE_URL", "http://erp-tenant-service:8082")
+        self._iot_processor_url = os.getenv("IOT_PROCESSOR_URL", "http://erp-iot-processor:8000")
 
     def fetch_customer_dashboard(self, auth_header: Optional[str], customer_id: UUID) -> Dict[str, Any]:
         headers = {"Authorization": auth_header} if auth_header else {}
-        work_orders = _fetch_json(f"{self._work_order_url}/api/v1/work-orders/me", headers=headers) or []
-        quotes = _fetch_json(f"{self._billing_url}/api/v1/quotes/me", headers=headers) or []
-        appointments = _fetch_json(
-            f"{self._fleet_url}/api/v1/appointments?customerId={customer_id}", headers=headers
-        ) or []
-        vehicles = _fetch_json(
-            f"{self._fleet_url}/api/v1/vehicles?customerId={customer_id}", headers=headers
-        ) or []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            f_wo = executor.submit(_fetch_json, f"{self._work_order_url}/api/v1/work-orders/me", headers)
+            f_quotes = executor.submit(_fetch_json, f"{self._billing_url}/api/v1/quotes/me", headers)
+            f_appts = executor.submit(_fetch_json, f"{self._fleet_url}/api/v1/appointments/me", headers)
+            f_vehicles = executor.submit(_fetch_json, f"{self._fleet_url}/api/v1/vehicles/me", headers)
+            work_orders = f_wo.result() or []
+            quotes = f_quotes.result() or []
+            appointments = f_appts.result() or []
+            vehicles = f_vehicles.result() or []
+
+        vehicle_list = [v for v in vehicles if isinstance(v, dict)] if isinstance(vehicles, list) else []
+
+        def _fetch_vehicle_dtcs(vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
+            vid = vehicle.get("id") or vehicle.get("vehicleId")
+            if not vid:
+                return []
+            alerts = _fetch_json(f"{self._iot_processor_url}/api/v1/vehicles/{vid}/dtc-alerts", headers=headers)
+            return [a for a in alerts if isinstance(a, dict)] if isinstance(alerts, list) else []
+
+        alerts_by_index: List[List[Dict[str, Any]]] = []
+        if vehicle_list:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+                alerts_by_index = list(executor.map(_fetch_vehicle_dtcs, vehicle_list))
+
+        enriched_vehicles: List[Dict[str, Any]] = []
+        all_dtc_alerts: List[Dict[str, Any]] = []
+        for vehicle, v_alerts in zip(vehicle_list, alerts_by_index):
+            v_copy = dict(vehicle)
+            v_copy["dtcAlerts"] = v_alerts
+            enriched_vehicles.append(v_copy)
+            for alert in v_alerts:
+                a_copy = dict(alert)
+                a_copy.setdefault("plate", vehicle.get("plate"))
+                a_copy.setdefault("brand", vehicle.get("brand"))
+                a_copy.setdefault("model", vehicle.get("model"))
+                all_dtc_alerts.append(a_copy)
+
         pending_quotes = [q for q in quotes if str(q.get("status", "")).upper() == "DRAFT"]
         return {
-            "vehiclesCount": len(vehicles) if isinstance(vehicles, list) else 0,
+            "vehiclesCount": len(enriched_vehicles),
+            "vehicles": enriched_vehicles,
+            "dtcAlerts": all_dtc_alerts,
             "appointments": appointments if isinstance(appointments, list) else [],
             "workOrders": work_orders if isinstance(work_orders, list) else [],
             "pendingQuotes": pending_quotes,
