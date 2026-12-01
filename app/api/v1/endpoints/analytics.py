@@ -189,10 +189,12 @@ def get_my_customer_summary(
     return {
         "customerId": user_ctx.user_id,
         "activeVehiclesCount": acl["vehiclesCount"],
-        "activeDtcAlertsCount": summary.total_alerts,
+        "activeDtcAlertsCount": len(acl["dtcAlerts"]) if acl["dtcAlerts"] else summary.total_alerts,
         "upcomingAppointmentsCount": len(acl["appointments"]),
         "activeWorkOrdersCount": len(acl["workOrders"]) if acl["workOrders"] else summary.active_work_orders,
         "pendingQuotesCount": len(acl["pendingQuotes"]),
+        "vehicles": acl["vehicles"],
+        "dtcAlerts": acl["dtcAlerts"],
         "upcomingAppointments": acl["appointments"],
         "activeWorkOrders": acl["workOrders"],
         "pendingQuotes": acl["pendingQuotes"],
