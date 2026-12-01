@@ -43,8 +43,16 @@ _MESSAGES: Dict[str, Dict[str, str]] = {
 
 _DETAIL_TRANSLATIONS_ES: Dict[str, str] = {
     "Missing or invalid Bearer Authorization header": "Falta el encabezado Authorization Bearer o es invalido",
+    "Missing or invalid Bearer authentication token": "Falta el token de autenticacion Bearer o es invalido",
+    "Missing Bearer authentication token": "Falta el token de autenticacion Bearer",
     "Invalid or expired authentication token": "Token de autenticacion invalido o expirado",
+    "Unable to verify authentication token": "No se pudo verificar el token de autenticacion",
+    "Invalid token type for API access": "Tipo de token invalido para acceso a la API",
     "Invalid authentication token claims": "Claims del token de autenticacion invalidos",
+    "Nil tenant UUID is not permitted": "No se permite un UUID de taller nulo",
+    "Invalid X-Tenant-ID header: must be a valid UUID": "Encabezado X-Tenant-ID invalido: debe ser un UUID valido",
+    "X-Tenant-ID header does not match authenticated token tenant": "El encabezado X-Tenant-ID no coincide con el taller del token autenticado",
+    "Analytics repository is currently unavailable": "El repositorio de analitica no esta disponible actualmente",
     "Customer role cannot access employee work queue summary": "El rol cliente no puede acceder al resumen de cola de trabajo de empleados",
     "Tenant context missing": "Contexto de taller ausente",
     "Invalid tenant identifier": "Identificador de taller invalido",
